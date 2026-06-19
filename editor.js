@@ -79,19 +79,18 @@ function createPartMesh(mat, isGhost = false) {
          pipeGroup.add(mesh);
       }
       else if (mat.type === "pipe_corner") {
-         // Create a 90 degree bend
+         // FIXED: Properly centered 90 degree bend
          const b1 = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.5, 16), primaryMat);
          b1.position.y = -0.25;
          const b2 = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.5, 16), primaryMat);
          b2.rotation.z = Math.PI / 2;
          b2.position.x = 0.25;
-         b2.position.y = -0.5;
+         b2.position.y = 0; // Corrected from -0.5
          const joint = new THREE.Mesh(new THREE.SphereGeometry(radius + 0.02, 16, 16), primaryMat);
-         joint.position.y = -0.5;
+         joint.position.set(0, 0, 0); // Corrected from Y = -0.5
          pipeGroup.add(b1); pipeGroup.add(b2); pipeGroup.add(joint);
       }
       else if (mat.type === "pipe_t") {
-         // Long cross-bar + stem
          const b1 = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 16), primaryMat);
          b1.rotation.z = Math.PI / 2;
          const b2 = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.5, 16), primaryMat);
@@ -100,7 +99,6 @@ function createPartMesh(mat, isGhost = false) {
          pipeGroup.add(b1); pipeGroup.add(b2); pipeGroup.add(joint);
       }
       else if (mat.type === "pipe_cross") {
-         // Two intersecting cylinders
          const b1 = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 16), primaryMat);
          const b2 = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 16), primaryMat);
          b2.rotation.z = Math.PI / 2;
