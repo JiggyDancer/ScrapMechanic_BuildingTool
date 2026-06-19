@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scrap Mechanic 3D Designer - Pro Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        /* Sleek scrollbar for the sidebar */
+        .scroller::-webkit-scrollbar { width: 6px; }
+        .scroller::-webkit-scrollbar-track { background: transparent; }
+        .scroller::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        .scroller::-webkit-scrollbar-thumb:hover { background: #64748b; }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 font-sans h-screen flex flex-col overflow-hidden">
+
+    <header class="bg-slate-800 px-6 py-4 flex justify-between items-center border-b border-slate-700 shadow-md z-20">
+        <div>
+            <h1 class="text-xl font-bold tracking-wide text-orange-400">SM Blueprint Pro</h1>
+            <p class="text-xs text-slate-400">Universal Part Support & Custom Injector</p>
+        </div>
+        <div class="flex gap-3">
+            <button id="clearBtn" class="px-4 py-2 bg-slate-700 hover:bg-rose-600 transition text-sm rounded font-medium shadow">Clear Grid</button>
+            <button id="exportBtn" class="px-5 py-2 bg-orange-500 hover:bg-orange-600 transition text-sm rounded font-bold shadow text-slate-950">Export JSON</button>
+        </div>
+    </header>
+
+    <main class="flex-1 flex overflow-hidden relative">
+        
+        <div class="w-80 bg-slate-800/90 border-r border-slate-700 flex flex-col z-10 shadow-2xl backdrop-blur-sm">
+            
+            <div class="p-6 pb-4 border-b border-slate-700">
+                <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Editor Mode</label>
+                <div class="grid grid-cols-2 gap-2 bg-slate-950 p-1 rounded border border-slate-700">
+                    <button id="modePlace" class="py-2 text-sm font-medium rounded transition bg-orange-500 text-slate-950 font-bold">Place</button>
+                    <button id="modeDelete" class="py-2 text-sm font-medium rounded text-slate-400 hover:text-slate-200 transition">Delete</button>
+                </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-6 scroller" id="scrollArea">
+                <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">Vanilla Block Library</label>
+                <div id="materialContainer" class="flex flex-col gap-4">
+                    </div>
+
+                <div class="mt-8 pt-6 border-t border-slate-600">
+                    <label class="block text-xs font-bold text-orange-400 uppercase tracking-wider mb-2">Inject Custom Part</label>
+                    <p class="text-[10px] text-slate-400 leading-relaxed mb-3">
+                        Paste any game UUID (Engines, Seats, Mods) to place it in the grid as a placeholder.
+                    </p>
+                    <input type="text" id="customUuid" placeholder="e.g., a736ffdf-22c1..." class="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-xs text-slate-300 font-mono mb-2 focus:border-orange-500 outline-none">
+                    
+                    <div class="flex items-center gap-2 mb-3">
+                        <input type="color" id="customColor" value="#ff00ff" class="w-10 h-8 rounded cursor-pointer border border-slate-700 p-0 bg-slate-950">
+                        <span class="text-xs text-slate-400">Display & Paint Color</span>
+                    </div>
+                    
+                    <button id="addCustomBtn" class="w-full py-2 bg-slate-700 hover:bg-slate-600 transition text-xs rounded font-bold shadow text-white border border-slate-600">
+                        Equip Custom Object
+                    </button>
+                </div>
+            </div>
+
+            <div class="p-4 bg-slate-950/80 border-t border-slate-700 text-[11px] text-slate-400 leading-relaxed">
+                <span class="font-bold text-slate-200 block mb-1">Notice on Interactive Parts:</span>
+                Objects like Seats and Thrusters will spawn properly welded to the main body grid, but movable joints (Bearings, Pistons) must be manually connected to sub-bodies inside the game.
+            </div>
+        </div>
+
+        <div id="canvasContainer" class="flex-1 w-full h-full relative cursor-crosshair"></div>
+
+        <div id="exportModal" class="hidden absolute inset-0 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-8 z-50">
+            <div class="bg-slate-800 border border-slate-700 rounded-lg max-w-2xl w-full max-h-[80vh] flex flex-col shadow-2xl">
+                <div class="p-4 border-b border-slate-700 flex justify-between items-center">
+                    <h2 class="text-md font-bold text-orange-400">Blueprint Compilation Complete!</h2>
+                    <button id="closeModal" class="text-slate-400 hover:text-slate-200 text-lg font-bold px-2">&times;</button>
+                </div>
+                <div class="p-4 flex-1 overflow-auto">
+                    <textarea id="jsonOutput" readonly class="w-full h-80 font-mono text-xs bg-slate-950 text-emerald-400 p-4 rounded border border-slate-700 focus:outline-none"></textarea>
+                </div>
+                <div class="p-4 bg-slate-900 border-t border-slate-700 flex justify-end gap-2">
+                    <button id="copyBtn" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-sm font-medium">Copy Code</button>
+                    <button id="downloadBtn" class="px-4 py-2 bg-orange-500 text-slate-950 font-bold hover:bg-orange-600 rounded text-sm">Download File</button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // --- Massive Vanilla UUID Library ---
+        const MAT_LIBRARY = {
+            "Wood": [
+                { name: "Scrap Wood", uuid: "1fc74a28-addb-451a-878d-c3c605d63811", color: "#6b543a" },
+                { name: "Wood 1", uuid: "a6c6ce99-ec3a-4dd3-a003-883307775ba0", color: "#df7f00" },
+                { name: "Wood 2", uuid: "1897ee42-0291-43e4-9645-8c5a5d310398", color: "#d17b1f" },
+                { name: "Wood 3", uuid: "061b5d4b-0a6a-4212-b0ae-9e9681f1cbfb", color: "#63411e" }
+            ],
+            "Metal": [
+                { name: "Scrap Metal", uuid: "1f7ac0bb-ad45-4246-9817-59bdf7f7ab39", color: "#544646" },
+                { name: "Metal 1", uuid: "06049a11-0a64-4a47-bc85-50e50fc30a41", color: "#aaaaaa" },
+                { name: "Metal 2", uuid: "1016cafc-9f6b-40c9-8713-9019d399783f", color: "#6e6e6e" },
+                { name: "Metal 3", uuid: "8fb4799c-3677-4b71-92cb-05cb938fa09d", color: "#3a3d40" }
+            ],
+            "Concrete & Stone": [
+                { name: "Scrap Stone", uuid: "30a2288b-e88e-4a92-a916-1edbfc2b2dac", color: "#7a7672" },
+                { name: "Concrete 1", uuid: "6c459ed8-028a-4089-bc8d-ee3d517db36d", color: "#7f8c8d" },
+                { name: "Concrete 2", uuid: "ff234e42-5da4-43cc-8893-940547c97882", color: "#5e696b" },
+                { name: "Concrete 3", uuid: "e281599c-2343-4c86-886e-b2c1444e8810", color: "#3b4245" }
+            ],
+            "Specialty": [
+                { name: "Plastic", uuid: "628b2d61-5ceb-43e9-8334-a4135566df7a", color: "#1faef0" },
+                { name: "Armored Glass", uuid: "b5ee5539-75a2-4fef-873b-ef7c9398b3f5", color: "#66ccff" },
+                { name: "Sand", uuid: "c56700d9-bbe5-4b17-95ed-cef05bd8be1b", color: "#d6c381" }
+            ]
+        };
+
+        let activeMaterial = MAT_LIBRARY["Wood"][1]; // Default Wood 1
+        let editMode = "place"; 
+        const blockMap = new Map(); 
+
+        // Populate Sidebar Groups
+        const matContainer = document.getElementById("materialContainer");
+        const allButtons = [];
+
+        Object.keys(MAT_LIBRARY).forEach(category => {
+            const groupDiv = document.createElement("div");
+            groupDiv.innerHTML = `<h3 class="text-[10px] text-slate-500 font-bold mb-1 ml-1">${category}</h3>`;
+            
+            MAT_LIBRARY[category].forEach(mat => {
+                const btn = document.createElement("button");
+                btn.className = `w-full flex items-center gap-3 px-3 py-1.5 rounded text-xs text-left border transition bg-slate-900/50 border-transparent hover:bg-slate-700/50 mat-btn`;
+                btn.innerHTML = `<span class="w-3.5 h-3.5 rounded-sm shadow-inner" style="background-color: ${mat.color}"></span> <span>${mat.name}</span>`;
+                
+                // Set visual default state
+                if(mat.uuid === activeMaterial.uuid) btn.classList.add("border-orange-500", "bg-slate-700", "font-semibold");
+
+                btn.onclick = () => {
+                    allButtons.forEach(b => b.classList.remove("border-orange-500", "bg-slate-700", "font-semibold"));
+                    btn.classList.add("border-orange-500", "bg-slate-700", "font-semibold");
+                    activeMaterial = mat;
+                    if(ghostMaterial) ghostMaterial.color.setHex(parseInt(mat.color.replace("#", "0x")));
+                };
+                
+                allButtons.push(btn);
+                groupDiv.appendChild(btn);
+            });
+            matContainer.appendChild(groupDiv);
+        });
+
+        // --- Custom Component Injector Logic ---
+        document.getElementById("addCustomBtn").onclick = () => {
+            const uuidInput = document.getElementById("customUuid").value.trim();
+            const colorHex = document.getElementById("customColor").value;
+
+            if(!uuidInput) {
+                alert("Please paste a valid Object/Part UUID.");
+                return;
+            }
+
+            // Deselect predefined materials visually
+            allButtons.forEach(b => b.classList.remove("border-orange-500", "bg-slate-700", "font-semibold"));
+
+            // Inject object into working memory
+            activeMaterial = {
+                name: "Custom Obj",
+                uuid: uuidInput,
+                color: colorHex
+            };
+
+            if(ghostMaterial) ghostMaterial.color.setHex(parseInt(colorHex.replace("#", "0x")));
+            alert("Custom Object Equipped! Clicking the grid will now place this specific UUID into your blueprint.");
+        };
+
+        // UI Mode Controls
+        const pModeBtn = document.getElementById("modePlace");
+        const dModeBtn = document.getElementById("modeDelete");
+        
+        pModeBtn.onclick = () => {
+            editMode = "place";
+            pModeBtn.className = "py-2 text-sm font-medium rounded transition bg-orange-500 text-slate-950 font-bold";
+            dModeBtn.className = "py-2 text-sm font-medium rounded text-slate-400 hover:text-slate-200 transition";
+            if(ghostMesh) ghostMesh.visible = true;
+        };
+        dModeBtn.onclick = () => {
+            editMode = "delete";
+            dModeBtn.className = "py-2 text-sm font-medium rounded transition bg-rose-600 text-slate-100 font-bold";
+            pModeBtn.className = "py-2 text-sm font-medium rounded text-slate-400 hover:text-slate-200 transition";
+            if(ghostMesh) ghostMesh.visible = false;
+        };
+
+        // --- Core 3D Engine Setup ---
+        let scene, camera, renderer, controls, gridHelper, planeMesh, ghostMesh, ghostMaterial;
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        const targets = [];
+        const container = document.getElementById("canvasContainer");
+
+        function initEngine() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0f172a);
+
+            camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
+            camera.position.set(20, 20, 25);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            container.appendChild(renderer.domElement);
+
+            if (typeof THREE.OrbitControls === 'function') { controls = new THREE.OrbitControls(camera, renderer.domElement); } 
+            else if (typeof OrbitControls === 'function') { controls = new OrbitControls(camera, renderer.domElement); }
+            controls.target.set(0, 0, 0);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(20, 40, 20);
+            scene.add(dirLight);
+
+            gridHelper = new THREE.GridHelper(50, 50, 0xffa500, 0x475569);
+            gridHelper.position.y = 0; 
+            scene.add(gridHelper);
+
+            const planeGeo = new THREE.PlaneGeometry(50, 50);
+            planeGeo.rotateX(-Math.PI / 2);
+            planeMesh = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ visible: false }));
+            planeMesh.position.y = 0;
+            scene.add(planeMesh);
+
+            const blockGeo = new THREE.BoxGeometry(1, 1, 1);
+            ghostMaterial = new THREE.MeshBasicMaterial({ 
+                color: parseInt(activeMaterial.color.replace("#", "0x")), 
+                transparent: true, 
+                opacity: 0.4
+            });
+            ghostMesh = new THREE.Mesh(blockGeo, ghostMaterial);
+            scene.add(ghostMesh);
+
+            window.addEventListener('resize', () => {
+                camera.aspect = container.clientWidth / container.clientHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(container.clientWidth, container.clientHeight);
+            });
+
+            animate();
+        }
+
+        // Object Snapping Logic
+        function updateRaycast() {
+            if (!planeMesh) return;
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(targets.length > 0 ? [...targets, planeMesh] : [planeMesh]);
+
+            if (intersects.length > 0) {
+                const intersect = intersects[0];
+                if (editMode === "place") {
+                    const position = new THREE.Vector3();
+                    if (intersect.object !== planeMesh) {
+                        position.copy(intersect.point).add(intersect.face.normal.clone().multiplyScalar(0.5));
+                    } else {
+                        position.copy(intersect.point).add(new THREE.Vector3(0, 0.5, 0));
+                    }
+                    ghostMesh.position.set(Math.floor(position.x) + 0.5, Math.floor(position.y) + 0.5, Math.floor(position.z) + 0.5);
+                }
+            }
+        }
+
+        container.addEventListener('mousemove', (e) => {
+            const rect = renderer.domElement.getBoundingClientRect();
+            mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+            updateRaycast();
+        });
+
+        container.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0) return; 
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(targets.length > 0 ? [...targets, planeMesh] : [planeMesh]);
+
+            if (intersects.length > 0) {
+                const intersect = intersects[0];
+                if (editMode === "place") {
+                    const pos = new THREE.Vector3();
+                    if (intersect.object !== planeMesh) { pos.copy(intersect.point).add(intersect.face.normal.clone().multiplyScalar(0.5)); } 
+                    else { pos.copy(intersect.point).add(new THREE.Vector3(0, 0.5, 0)); }
+                    
+                    const x = Math.floor(pos.x) + 0.5, y = Math.floor(pos.y) + 0.5, z = Math.floor(pos.z) + 0.5;
+                    const key = `${x},${y},${z}`;
+
+                    if (!blockMap.has(key)) {
+                        const matGeo = new THREE.BoxGeometry(0.98, 0.98, 0.98); 
+                        const matColor = parseInt(activeMaterial.color.replace("#", "0x"));
+                        const matMeshMaterial = new THREE.MeshStandardMaterial({ color: matColor });
+                        const newBlock = new THREE.Mesh(matGeo, matMeshMaterial);
+                        
+                        newBlock.position.set(x, y, z);
+                        scene.add(newBlock);
+                        targets.push(newBlock);
+                        
+                        blockMap.set(key, {
+                            mesh: newBlock, uuid: activeMaterial.uuid, color: activeMaterial.color.replace("#", ""), x: Math.floor(x), y: Math.floor(y), z: Math.floor(z)
+                        });
+                        updateRaycast();
+                    }
+                } 
+                else if (editMode === "delete" && intersect.object !== planeMesh) {
+                    for (let [key, value] of blockMap.entries()) {
+                        if (value.mesh === intersect.object) {
+                            scene.remove(value.mesh);
+                            targets.splice(targets.indexOf(value.mesh), 1);
+                            blockMap.delete(key);
+                            break;
+                        }
+                    }
+                    updateRaycast();
+                }
+            }
+        });
+
+        document.getElementById("clearBtn").onclick = () => {
+            if (confirm("Clear all objects?")) {
+                blockMap.forEach(val => scene.remove(val.mesh));
+                blockMap.clear();
+                targets.length = 0;
+                updateRaycast();
+            }
+        };
+
+        // --- Export & JSON Processing ---
+        function generateBlueprintJSON() {
+            const childs = [];
+            blockMap.forEach(b => {
+                childs.push({
+                    "color": b.color,
+                    "pos": { "x": b.x, "y": b.z, "z": b.y }, 
+                    "shapeId": b.uuid,
+                    "xaxis": 1, "zaxis": 3
+                });
+            });
+            return JSON.stringify({ "bodies": childs.length > 0 ? [{ "childs": childs }] : [], "version": 1 }, null, 4);
+        }
+
+        const modal = document.getElementById("exportModal");
+        const textOut = document.getElementById("jsonOutput");
+
+        document.getElementById("exportBtn").onclick = () => { textOut.value = generateBlueprintJSON(); modal.classList.remove("hidden"); };
+        document.getElementById("closeModal").onclick = () => modal.classList.add("hidden");
+        document.getElementById("copyBtn").onclick = () => { textOut.select(); navigator.clipboard.writeText(textOut.value); alert("Copied to clipboard!"); };
+        
+        document.getElementById("downloadBtn").onclick = () => {
+            const blob = new Blob([textOut.value], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url; a.download = "blueprint.json"; a.click(); URL.revokeObjectURL(url);
+        };
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (controls) controls.update();
+            if (renderer && scene && camera) renderer.render(scene, camera);
+        }
+
+        window.addEventListener('DOMContentLoaded', () => { setTimeout(initEngine, 100); });
+    </script>
+</body>
+</html>
